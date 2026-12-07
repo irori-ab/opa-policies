@@ -17,20 +17,12 @@ deny contains violation if {
 	# Skip resources that cannot have tags or labels
 	utils.resource_supports_tags_or_labels(resource)
 
-	# GCP calls it labels
-	labels := object.get(resource.change.after, "labels", {})
-
-	# Azure and AWS call it tags
-	tags := object.get(resource.change.after, "tags", {})
-
-	missing := (required_labels_or_tags - object.keys(labels)) - object.keys(tags)
-
-	count(missing) > 0
+	not utils.resource_has_env_owner(resource)
 
 	msg := sprintf("Resource '%s' (%s) is missing required labels/tags: %v", [
 		resource.address,
 		resource.type,
-		missing,
+		required_labels_or_tags,
 	])
 	violation := {
 		"msg": msg,
