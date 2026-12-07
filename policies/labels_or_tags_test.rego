@@ -44,6 +44,32 @@ test_valid_labels if {
 	count(results) == 0
 }
 
+# Test 3: Allow GCP resources that store metadata in user_labels
+test_valid_gcp_user_labels if {
+	mock_input := {
+		"resource_changes": [
+			{
+				"address": "google_monitoring_notification_channel.budget_alerts",
+				"type": "google_monitoring_notification_channel",
+				"change": {
+					"actions": ["create"],
+					"after": {
+						"labels": {
+							"email_address": "alerts-project-factory@irori.se",
+						},
+						"user_labels": {
+							"env_owner": "alice",
+						},
+					},
+				},
+			},
+		],
+	}
+
+	results := deny with input as mock_input
+	count(results) == 0
+}
+
 # Test 1: deny when an AWS resource is missing required tags
 test_aws_missing_tags if {
 	mock_input := {
