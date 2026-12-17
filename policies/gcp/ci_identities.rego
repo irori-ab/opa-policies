@@ -42,15 +42,29 @@ applied(resource) if {
 	"update" in resource.change.actions
 }
 
-# a custom role: checked by its permissions instead
+# only deleted: a custom role still in use, no-op included, keeps its permissions checked
+deleted(resource) if {
+	resource.change.actions == ["delete"]
+}
+
+# a project custom role: allowed only if it's one of the ci custom roles, whose permissions are checked.
+# organizations/*/roles/* isn't one, so it falls under the allowed predefined roles and is denied
 custom_role_name(role) if {
-	regex.match(`^(projects|organizations)/[^/]+/roles/[^/]+$`, role)
+	startswith(role, "projects/")
+}
+
+# the full names of the ci custom roles in the plan. a new role has no name until apply, but neither does a grant of it
+ci_custom_role_names contains name if {
+	some resource in input.resource_changes
+	is_ci(resource, "google_project_iam_custom_role")
+	not deleted(resource)
+	name := resource.change.after.name
 }
 
 deny contains violation if {
 	some resource in input.resource_changes
 	is_ci(resource, "google_project_iam_custom_role")
-	applied(resource)
+	not deleted(resource)
 
 	some permission in resource.change.after.permissions
 	some pattern in forbidden_permission_patterns
@@ -74,6 +88,22 @@ deny contains violation if {
 	violation := {"msg": sprintf(
 		"%s must not give a ci identity %s. Allowed predefined roles: %v",
 		[resource.address, role, allowed_predefined_roles],
+	)}
+}
+
+# a custom role made elsewhere, or not a ci custom role, would go unchecked
+deny contains violation if {
+	some resource in input.resource_changes
+	is_ci(resource, "google_project_iam_member")
+	applied(resource)
+
+	role := resource.change.after.role
+	custom_role_name(role)
+	not role in ci_custom_role_names
+
+	violation := {"msg": sprintf(
+		"%s must not give a ci identity %s: only custom roles created as google_project_iam_custom_role.ci, whose permissions are checked",
+		[resource.address, role],
 	)}
 }
 

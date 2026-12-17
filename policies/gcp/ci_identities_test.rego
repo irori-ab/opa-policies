@@ -100,9 +100,61 @@ test_deny_firebase_hosting_admin if {
 	count(results) == 1
 }
 
-# a custom role known by name passes here; its permissions are checked on the custom role
-test_allow_custom_role_by_name if {
-	results := deny with input as grant("projects/lab/roles/hostingDeployer")
+existing_role(permissions) := {
+	"address": "google_project_iam_custom_role.ci[\"lab/hostingDeployer\"]",
+	"type": "google_project_iam_custom_role",
+	"name": "ci",
+	"change": {"actions": ["no-op"], "after": {"name": "projects/lab/roles/hostingDeployer", "permissions": permissions}},
+}
+
+grant_of(role) := {
+	"address": "google_project_iam_member.ci[\"lab/site/hostingDeployer\"]",
+	"type": "google_project_iam_member",
+	"name": "ci",
+	"change": {"actions": ["create"], "after": {"role": role}},
+}
+
+# a ci custom role that already exists is in the plan as no-op, with its name and permissions
+test_allow_grant_of_an_existing_ci_custom_role if {
+	results := deny with input as {"resource_changes": [
+		existing_role(["firebasehosting.sites.update"]),
+		grant_of("projects/lab/roles/hostingDeployer"),
+	]}
+	count(results) == 0
+}
+
+test_deny_existing_ci_custom_role_with_forbidden_permission if {
+	results := deny with input as {"resource_changes": [existing_role(["resourcemanager.projects.setIamPolicy"])]}
+	count(results) == 1
+}
+
+# a role made outside kiban, or not as a ci custom role
+test_deny_grant_of_a_custom_role_not_in_the_plan if {
+	results := deny with input as {"resource_changes": [grant_of("projects/lab/roles/madeElsewhere")]}
+	count(results) == 1
+}
+
+test_deny_grant_of_another_ci_custom_role_name if {
+	results := deny with input as {"resource_changes": [
+		existing_role(["firebasehosting.sites.update"]),
+		grant_of("projects/lab/roles/somethingElse"),
+	]}
+	count(results) == 1
+}
+
+test_deny_organization_role if {
+	results := deny with input as grant("organizations/1/roles/anything")
+	count(results) == 1
+}
+
+test_allow_deleted_ci_custom_role_with_forbidden_permission if {
+	mock_input := {"resource_changes": [{
+		"address": "google_project_iam_custom_role.ci[\"lab/old\"]",
+		"type": "google_project_iam_custom_role",
+		"name": "ci",
+		"change": {"actions": ["delete"], "after": null},
+	}]}
+	results := deny with input as mock_input
 	count(results) == 0
 }
 
