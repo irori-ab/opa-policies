@@ -1,0 +1,109 @@
+package policies.gcp.ci_identities
+
+change(type, name, actions, after) := {"resource_changes": [{
+	"address": sprintf("%s.%s[\"lab/site\"]", [type, name]),
+	"type": type,
+	"name": name,
+	"change": {"actions": actions, "after": after},
+}]}
+
+custom_role(permissions) := change("google_project_iam_custom_role", "ci", ["create"], {"permissions": permissions})
+
+grant(role) := change("google_project_iam_member", "ci", ["create"], {"role": role})
+
+binding(role, member) := change("google_service_account_iam_member", "ci", ["create"], {"role": role, "member": member})
+
+principal := "principal://iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/github/subject/repo:irori-ab@72809123/site@1:ref:refs/heads/main"
+
+test_allow_custom_role_that_deploys if {
+	results := deny with input as custom_role([
+		"firebase.projects.get",
+		"firebasehosting.sites.get",
+		"firebasehosting.sites.list",
+		"firebasehosting.sites.update",
+		"resourcemanager.projects.get",
+	])
+	count(results) == 0
+}
+
+test_deny_custom_role_that_grants_roles if {
+	results := deny with input as custom_role(["firebasehosting.sites.get", "resourcemanager.projects.setIamPolicy"])
+	count(results) == 1
+}
+
+test_deny_custom_role_that_impersonates if {
+	results := deny with input as custom_role(["iam.serviceAccounts.actAs", "iam.serviceAccounts.getAccessToken"])
+	count(results) == 2
+}
+
+test_deny_custom_role_that_manages_keys_or_roles if {
+	results := deny with input as custom_role(["iam.serviceAccountKeys.create", "iam.roles.update"])
+	count(results) == 2
+}
+
+test_allow_deleting_a_custom_role if {
+	results := deny with input as change("google_project_iam_custom_role", "ci", ["delete"], null)
+	count(results) == 0
+}
+
+test_allow_deploy_role if {
+	results := deny with input as grant("roles/serviceusage.serviceUsageConsumer")
+	count(results) == 0
+}
+
+test_deny_editor if {
+	results := deny with input as grant("roles/editor")
+	count(results) == 1
+}
+
+test_deny_owner if {
+	results := deny with input as grant("roles/owner")
+	count(results) == 1
+}
+
+test_deny_token_creator if {
+	results := deny with input as grant("roles/iam.serviceAccountTokenCreator")
+	count(results) == 1
+}
+
+# a custom role's name is unknown until apply, so the grant passes and the custom role itself is checked
+test_allow_unknown_role if {
+	results := deny with input as change("google_project_iam_member", "ci", ["create"], {})
+	count(results) == 0
+}
+
+test_allow_exact_principal if {
+	results := deny with input as binding("roles/iam.workloadIdentityUser", principal)
+	count(results) == 0
+}
+
+test_deny_principal_set if {
+	results := deny with input as binding(
+		"roles/iam.workloadIdentityUser",
+		"principalSet://iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/github/attribute.repository/irori-ab/site",
+	)
+	count(results) == 1
+}
+
+test_deny_other_role_on_the_service_account if {
+	results := deny with input as binding("roles/iam.serviceAccountTokenCreator", principal)
+	count(results) == 1
+}
+
+# only ci identities: foundation's own grants, such as editor for workspace apply identities, are not this policy's
+test_ignore_other_grants if {
+	results := deny with input as change("google_project_iam_member", "this", ["create"], {"role": "roles/editor"})
+	count(results) == 0
+}
+
+test_ignore_ci_named_resources_in_modules if {
+	mock_input := {"resource_changes": [{
+		"address": "module.x.google_project_iam_member.ci",
+		"module_address": "module.x",
+		"type": "google_project_iam_member",
+		"name": "ci",
+		"change": {"actions": ["create"], "after": {"role": "roles/owner"}},
+	}]}
+	results := deny with input as mock_input
+	count(results) == 0
+}

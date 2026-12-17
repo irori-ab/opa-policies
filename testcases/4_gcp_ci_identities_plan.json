@@ -1,0 +1,124 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "module.bootstrap_gcp[\"alice-lab\"].google_project_iam_member.project_permissions",
+      "type": "google_project_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "role": "roles/editor",
+          "member": "user:alice@irori.se"
+        }
+      },
+      "module_address": "module.bootstrap_gcp[\"alice-lab\"]",
+      "name": "project_permissions"
+    },
+    {
+      "address": "module.workspace_identities[\"alice-lab\"].google_project_iam_member.this[\"apply roles/editor\"]",
+      "type": "google_project_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "role": "roles/editor"
+        },
+        "after_unknown": {
+          "member": true
+        }
+      },
+      "module_address": "module.workspace_identities[\"alice-lab\"]",
+      "name": "this"
+    },
+    {
+      "address": "module.workspace_identities[\"alice-lab\"].google_service_account_iam_member.workload_identity[\"apply\"]",
+      "type": "google_service_account_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "role": "roles/iam.workloadIdentityUser",
+          "member": "principal://iam.googleapis.com/projects/979149453939/locations/global/workloadIdentityPools/github-pool/subject/repo:irori-ab@72809123/kiban@1134528964:ref:refs/heads/main"
+        },
+        "after_unknown": {
+          "service_account_id": true
+        }
+      },
+      "module_address": "module.workspace_identities[\"alice-lab\"]",
+      "name": "workload_identity"
+    },
+    {
+      "address": "google_project_iam_custom_role.ci[\"alice-lab/hostingDeployer\"]",
+      "type": "google_project_iam_custom_role",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "role_id": "hostingDeployer",
+          "title": "Hosting deployer",
+          "permissions": [
+            "firebase.projects.get",
+            "firebasehosting.sites.get",
+            "firebasehosting.sites.list",
+            "firebasehosting.sites.update",
+            "resourcemanager.projects.get"
+          ]
+        }
+      },
+      "name": "ci"
+    },
+    {
+      "address": "google_project_iam_member.ci[\"alice-lab/alice-site/hostingDeployer\"]",
+      "type": "google_project_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {},
+        "after_unknown": {
+          "role": true,
+          "member": true
+        }
+      },
+      "name": "ci"
+    },
+    {
+      "address": "google_project_iam_member.ci[\"alice-lab/alice-site/roles/serviceusage.serviceUsageConsumer\"]",
+      "type": "google_project_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "role": "roles/serviceusage.serviceUsageConsumer"
+        },
+        "after_unknown": {
+          "member": true
+        }
+      },
+      "name": "ci"
+    },
+    {
+      "address": "google_service_account_iam_member.ci[\"alice-lab/alice-site\"]",
+      "type": "google_service_account_iam_member",
+      "name": "ci",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "role": "roles/iam.workloadIdentityUser",
+          "member": "principal://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/subject/repo:irori-ab@72809123/alice-site@1234:ref:refs/heads/main"
+        },
+        "after_unknown": {
+          "service_account_id": true
+        }
+      }
+    }
+  ]
+}
