@@ -2,7 +2,20 @@ package policies.gcp.ci_identities
 
 # CI identities: service accounts kiban's foundation creates so pipelines in other repositories can act in a
 # workspace's project (foundation/gcp/ci-identities.tf in kiban). They may deploy, never grant roles, impersonate,
-# or manage keys and roles. They are found by their resources' names, ci, in the root module.
+# or manage keys and roles.
+#
+# They are found by their resources' name, ci, in the root module. That name is part of the contract with kiban:
+# renamed there, these rules stop applying without an error.
+#
+# A value Terraform only knows after apply is missing from change.after, so every rule reads it directly
+# and doesn't apply when it's missing. The custom role behind an unknown role is checked by its permissions.
+
+# The only predefined roles a ci identity may get. Every other roles/* is denied: the same project holds the
+# workspace's terraform-apply (Editor), so a role that can mint tokens for, or run as, a service account would
+# make a ci identity Editor.
+allowed_predefined_roles := {
+	"roles/serviceusage.serviceUsageConsumer",
+}
 
 # Permissions a ci custom role must never contain
 forbidden_permission_patterns := [
@@ -10,21 +23,9 @@ forbidden_permission_patterns := [
 	`^iam\.serviceAccounts\.(actAs|getAccessToken|getOpenIdToken|signBlob|signJwt|implicitDelegation)$`,
 	`^iam\.serviceAccountKeys\.`,
 	`^iam\.roles\.`,
+	`^iam\.workloadIdentityPool`,
+	`^cloudbuild\.builds\.create$`,
 ]
-
-# Predefined roles a ci identity must never get
-forbidden_roles := {
-	"roles/owner",
-	"roles/editor",
-	"roles/resourcemanager.projectIamAdmin",
-	"roles/iam.securityAdmin",
-	"roles/iam.serviceAccountAdmin",
-	"roles/iam.serviceAccountKeyAdmin",
-	"roles/iam.serviceAccountUser",
-	"roles/iam.serviceAccountTokenCreator",
-	"roles/iam.workloadIdentityPoolAdmin",
-	"roles/iam.roleAdmin",
-}
 
 is_ci(resource, type) if {
 	resource.type == type
@@ -41,12 +42,17 @@ applied(resource) if {
 	"update" in resource.change.actions
 }
 
+# a custom role: checked by its permissions instead
+custom_role_name(role) if {
+	regex.match(`^(projects|organizations)/[^/]+/roles/[^/]+$`, role)
+}
+
 deny contains violation if {
 	some resource in input.resource_changes
 	is_ci(resource, "google_project_iam_custom_role")
 	applied(resource)
 
-	some permission in object.get(resource.change.after, "permissions", [])
+	some permission in resource.change.after.permissions
 	some pattern in forbidden_permission_patterns
 	regex.match(pattern, permission)
 
@@ -56,18 +62,18 @@ deny contains violation if {
 	)}
 }
 
-# a custom role's full name is unknown until apply: then the role is unknown here, and the custom role itself is checked
 deny contains violation if {
 	some resource in input.resource_changes
 	is_ci(resource, "google_project_iam_member")
 	applied(resource)
 
-	role := object.get(resource.change.after, "role", "")
-	role in forbidden_roles
+	role := resource.change.after.role
+	not custom_role_name(role)
+	not role in allowed_predefined_roles
 
 	violation := {"msg": sprintf(
-		"%s must not give a ci identity %s",
-		[resource.address, role],
+		"%s must not give a ci identity %s. Allowed predefined roles: %v",
+		[resource.address, role, allowed_predefined_roles],
 	)}
 }
 
@@ -77,7 +83,7 @@ deny contains violation if {
 	is_ci(resource, "google_service_account_iam_member")
 	applied(resource)
 
-	role := object.get(resource.change.after, "role", "")
+	role := resource.change.after.role
 	role != "roles/iam.workloadIdentityUser"
 
 	violation := {"msg": sprintf(
@@ -91,8 +97,7 @@ deny contains violation if {
 	is_ci(resource, "google_service_account_iam_member")
 	applied(resource)
 
-	member := object.get(resource.change.after, "member", "")
-	is_string(member)
+	member := resource.change.after.member
 	not startswith(member, "principal://")
 
 	violation := {"msg": sprintf(

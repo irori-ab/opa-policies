@@ -112,11 +112,11 @@
           "create"
         ],
         "after": {
-          "role": "roles/iam.workloadIdentityUser",
-          "member": "principal://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/subject/repo:irori-ab@72809123/alice-site@1234:ref:refs/heads/main"
+          "role": "roles/iam.workloadIdentityUser"
         },
         "after_unknown": {
-          "service_account_id": true
+          "service_account_id": true,
+          "member": true
         }
       }
     }
